@@ -1,0 +1,16 @@
+# Los informes contienen el número de cuenta y detalles de la configuración
+informes/
+# Originales SIN tapar (solo uso local, nunca publicar)
+img/originales/
+# Capturas pendientes de procesar
+img/por-procesar/
+# Notas de seguimiento internas (nombres de usuarios IAM, etc.)
+AGENTS.md
+*.csv
+*.html
+*.json
+.env
+*.pem
+
+# Capturas que no aparecen en el README
+img/sin-usar/
