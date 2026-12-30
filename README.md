@@ -146,6 +146,41 @@ Access Analyzer detectó un acceso externo activo: el proveedor SAML de IAM Iden
 
 ![Check de Access Analyzer sin hallazgos activos](img/25-access-analyzer-pass.png)
 
+### Fase 5: tercera auditoría
+
+Al día siguiente apliqué tres mejoras gratuitas que habían quedado pendientes:
+
+| # | Corrección aplicada | Check de Prowler | Sev. | Antes → después |
+|---|---|---|---|---|
+| 6 | Bloqueo del acceso público de S3 en toda la cuenta | `s3_account_level_public_access_blocks` | Alta | FAIL → **PASS** |
+| 7 | Política de contraseñas: 14 caracteres, complejidad y sin repetir las 24 últimas | `iam_password_policy_*` (6 checks) | Media / baja | FAIL → **PASS** |
+| 8 | 16 roles de prácticas sin uso eliminados, 15 de ellos señalados por Prowler | `iam_role_cross_service_confused_deputy_prevention` | Alta | 16 → **1** |
+
+![Bloqueo de S3 y política de contraseñas](img/26-s3-y-contrasenas.png)
+
+Antes de borrar los roles comprobé su último uso y que no quedaran instancias EC2, bases de datos RDS ni clústeres EKS en ninguna región habilitada.
+
+| Severidad de los fallos | 1.ª auditoría | 2.ª auditoría | 3.ª auditoría |
+|---|---|---|---|
+| Crítica | 2 | 2 | 2 |
+| Alta | 32 | 28 | **14** |
+| Media | 37 | 39 | 39 |
+| Baja | 12 | 20 | 24 |
+| **Total de fallos** | **83** | **89** | **79** |
+| Total de hallazgos | 264 | 298 | 227 |
+
+![Resultados de la tercera auditoría](img/28-tercera-auditoria.png)
+
+- **Los fallos altos bajan a menos de la mitad** respecto a la primera auditoría.
+- **El total de hallazgos también baja**, porque Prowler ya no evalúa los roles eliminados. Por eso hay menos comprobaciones superadas (142) sin que la cuenta haya empeorado.
+- **De los 18 fallos nuevos, 17 vienen del [laboratorio de CloudTrail y Wazuh](https://github.com/roxanatera/cloudtrail-wazuh)**: su trail, su bucket y su usuario de lectura. Ese trail sustituyó a `trail-auditoria`.
+
+### Cierre del laboratorio
+
+Al terminar eliminé los recursos temporales: el trail, los dos buckets de registros y el usuario de lectura de Wazuh con su clave y su política. Se conservan Access Analyzer, los presupuestos, el bloqueo de S3 y la política de contraseñas.
+
+**Consecuencia asumida:** sin un trail, `cloudtrail_multi_region_enabled` vuelve a fallar. La cuenta conserva los 90 días de eventos de gestión de *Event history*; en una cuenta en producción, el trail debería seguir activo. No he repetido la auditoría después de esta limpieza.
+
 ### Riesgos abiertos
 
 | Hallazgo | Sev. | Decisión |
@@ -153,10 +188,10 @@ Access Analyzer detectó un acceso externo activo: el proveedor SAML de IAM Iden
 | `iam_aws_attached_policy_no_administrative_privileges` | **Crítica** | Aceptado: `AdministratorAccess` sigue en el grupo `admin`, cuyo único miembro es `julia-admin`, con MFA |
 | `iam_root_hardware_mfa_enabled` | **Crítica** | Aceptado: root usa MFA virtual; el check exige una llave física |
 | `iam_group_administrator_access_policy` (`admin`) | Alta | Aceptado por el mismo motivo que el primero |
+| `cloudtrail_multi_region_enabled` | Alta | Aceptado: el trail se eliminó al cerrar el laboratorio |
 | `guardduty_is_enabled`, `securityhub_enabled` | Alta | No activados: son servicios de pago tras el periodo de prueba |
-| `s3_account_level_public_access_blocks` | Alta | Pendiente: bloquear el acceso público de S3 a nivel de cuenta |
-| `iam_role_cross_service_confused_deputy_prevention` (16) | Alta | Pendiente: revisar roles antiguos de prácticas y eliminar los que no se usen |
-| Política de contraseñas (7) | Media / baja | Pendiente |
+| `iam_role_cross_service_confused_deputy_prevention` (1) | Alta | Aceptado: es el rol de una función Lambda que se conserva |
+| `iam_password_policy_expires_passwords_within_90_days_or_less` | Media | Aceptado: con MFA y contraseñas largas, la caducidad periódica aporta poco |
 
 ### Estructura del repositorio
 
@@ -313,6 +348,41 @@ Access Analyzer detected one active external access: the SAML provider of IAM Id
 
 ![Access Analyzer check with no active findings](img/25-access-analyzer-pass.png)
 
+### Phase 5: third audit
+
+The next day I applied three free improvements that were still pending:
+
+| # | Fix applied | Prowler check | Sev. | Before → after |
+|---|---|---|---|---|
+| 6 | S3 public access blocked for the whole account | `s3_account_level_public_access_blocks` | High | FAIL → **PASS** |
+| 7 | Password policy: 14 characters, complexity and no reuse of the last 24 | `iam_password_policy_*` (6 checks) | Medium / low | FAIL → **PASS** |
+| 8 | 16 unused lab roles deleted, 15 of them flagged by Prowler | `iam_role_cross_service_confused_deputy_prevention` | High | 16 → **1** |
+
+![S3 public access block and password policy](img/26-s3-y-contrasenas.png)
+
+Before deleting the roles, I checked when they were last used and that no EC2 instances, RDS databases or EKS clusters remained in any enabled region.
+
+| Severity of failures | 1st audit | 2nd audit | 3rd audit |
+|---|---|---|---|
+| Critical | 2 | 2 | 2 |
+| High | 32 | 28 | **14** |
+| Medium | 37 | 39 | 39 |
+| Low | 12 | 20 | 24 |
+| **Total failures** | **83** | **89** | **79** |
+| Total findings | 264 | 298 | 227 |
+
+![Third audit results](img/28-tercera-auditoria.png)
+
+- **High-severity failures dropped by more than half** compared with the first audit.
+- **Total findings also dropped**, because Prowler no longer evaluates the deleted roles. That is why there are fewer passed checks (142), even though the account has not got worse.
+- **17 of the 18 new failures come from the [CloudTrail and Wazuh lab](https://github.com/roxanatera/cloudtrail-wazuh)**: its trail, bucket and read-only user. That trail replaced `trail-auditoria`.
+
+### Closing the lab
+
+When finished, I deleted the temporary resources: the trail, both log buckets and the Wazuh read-only user with its key and policy. Access Analyzer, the budgets, the S3 block and the password policy remain in place.
+
+**Accepted consequence:** without a trail, `cloudtrail_multi_region_enabled` fails again. The account still has the 90 days of management events in *Event history*; in a production account, the trail should stay active. I have not repeated the audit after this cleanup.
+
 ### Open risks
 
 | Finding | Sev. | Decision |
@@ -320,10 +390,10 @@ Access Analyzer detected one active external access: the SAML provider of IAM Id
 | `iam_aws_attached_policy_no_administrative_privileges` | **Critical** | Accepted: `AdministratorAccess` remains on the `admin` group, whose only member is `julia-admin`, with MFA |
 | `iam_root_hardware_mfa_enabled` | **Critical** | Accepted: root uses virtual MFA; the check requires a hardware key |
 | `iam_group_administrator_access_policy` (`admin`) | High | Accepted for the same reason as the first one |
+| `cloudtrail_multi_region_enabled` | High | Accepted: the trail was deleted when the lab was closed |
 | `guardduty_is_enabled`, `securityhub_enabled` | High | Not enabled: paid services after the trial period |
-| `s3_account_level_public_access_blocks` | High | Pending: block S3 public access at account level |
-| `iam_role_cross_service_confused_deputy_prevention` (16) | High | Pending: review old lab roles and delete unused ones |
-| Password policy (7) | Medium / low | Pending |
+| `iam_role_cross_service_confused_deputy_prevention` (1) | High | Accepted: it is the role of a Lambda function that is being kept |
+| `iam_password_policy_expires_passwords_within_90_days_or_less` | Medium | Accepted: with MFA and long passwords, periodic expiry adds little |
 
 ### Repository structure
 
